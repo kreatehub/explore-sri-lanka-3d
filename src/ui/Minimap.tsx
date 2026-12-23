@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CityManifest, Landmark } from '../engine/world/format'
 import type { Hud } from '../engine/Game'
-import type { Mark } from '../engine/lantern/LanternGame'
+import type { Mark } from '../engine/games/Round'
 const MARK: Record<Mark['k'], [string, number]> = { lamp: ['#ffb020', 7], lit: ['#fff3c4', 5], folk: ['#19b89a', 7], shadow: ['#5a35d6', 9], goal: ['#e63e6d', 12] }
 import { BASE } from '../App'
 const cache = new Map<string, HTMLImageElement>()

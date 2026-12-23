@@ -1,6 +1,6 @@
 /** Keyboard, mouse and touch merged into one intent. Knows nothing about the world. */
 export class Input {
-  move = { x: 0, y: 0 }; stick = { x: 0, y: 0 }; lookX = 0; lookY = 0; zoom = 0; run = false; touchRun = false; enabled = false; locked = false
+  move = { x: 0, y: 0 }; stick = { x: 0, y: 0 }; lookX = 0; lookY = 0; zoom = 0; run = false; touchRun = false; /** the second action button is being held */ held = false; enabled = false; locked = false
   private keys = new Set<string>(); private jumpQ = false; private drag: number | null = null; private off: (() => void)[] = []
   onAction: (a: 'interact' | 'camera' | 'menu' | 'map' | 'wave' | 'photo' | 'dance' | 'phone' | 'call') => void = () => {}
   constructor(private el: HTMLElement) {
@@ -20,7 +20,8 @@ export class Input {
   }
   setEnabled(v: boolean) { this.enabled = v; if (!v) { this.clear(); if (document.pointerLockElement === this.el) document.exitPointerLock() } }
   jump() { this.jumpQ = true } takeJump() { const j = this.jumpQ; this.jumpQ = false; return j }
-  clear() { this.keys.clear(); this.stick.x = this.stick.y = 0; this.drag = null; this.jumpQ = false; this.touchRun = false }
-  poll() { const k = (...c: string[]) => c.some(q => this.keys.has(q)) ? 1 : 0; let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.stick.x, y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') + this.stick.y; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l } this.move.x = x; this.move.y = y; this.run = !!k('ShiftLeft', 'ShiftRight') || this.touchRun }
+  clear() { this.keys.clear(); this.stick.x = this.stick.y = 0; this.drag = null; this.jumpQ = false; this.touchRun = this.touchHold = this.held = false }
+  poll() { const k = (...c: string[]) => c.some(q => this.keys.has(q)) ? 1 : 0; let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.stick.x, y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') + this.stick.y; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l } this.move.x = x; this.move.y = y; this.run = !!k('ShiftLeft', 'ShiftRight') || this.touchRun; if (this.keys.has('KeyE')) this.held = true; else if (!this.touchHold) this.held = false }
+  touchHold = false; press(v: boolean) { this.touchHold = v; this.held = v }
   dispose() { this.off.forEach(f => f()) }
 }

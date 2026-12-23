@@ -104,6 +104,15 @@ export class Rig {
   }
   /** rotate a bone about a world axis on top of the captured pose */
   private twist(n: string, axis: THREE.Vector3, a: number) { const b = this.bone[n]; if (!b?.parent || Math.abs(a) < 1e-4) return; b.parent.getWorldQuaternion(P); D.setFromAxisAngle(axis, a); b.quaternion.premultiply(Q.copy(P).invert().multiply(D).multiply(P)) }
+  /** both hands in front, as if carrying a tray, a pot or handlebars */
+hold(h: number, k = 1) {
+    const f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), r = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h)), m = new THREE.Vector3(); this.root.getWorldPosition(m)
+    for (const s of ['L', 'R']) { const U = `Bip01_${s}_UpperArm`, F = `Bip01_${s}_Forearm`, H = `Bip01_${s}_Hand`, b = this.bone[U]; if (!b) continue; const side = Math.sign(b.getWorldPosition(T).sub(m).dot(r)) || 1; this.aim(U, F, f.clone().multiplyScalar(.42 * k).addScaledVector(r, side * .16).setY(-1)); this.aim(F, H, f.clone().addScaledVector(r, -side * .32).setY(-.1 + (k - 1) * 1.4)) }
+  }
+  /** point a limb segment along a world direction */
+  private aim(n: string, child: string, d: THREE.Vector3) { const b = this.bone[n], c = this.bone[child]; if (!b?.parent || !c) return; const w = c.getWorldPosition(new THREE.Vector3()).sub(b.getWorldPosition(new THREE.Vector3())).normalize(), q = new THREE.Quaternion().setFromUnitVectors(w, d.normalize()), p = b.parent.getWorldQuaternion(new THREE.Quaternion()); b.quaternion.premultiply(p.clone().invert().multiply(q).multiply(p)); b.updateMatrixWorld(true) }
+  /** folded onto a seat, facing h */
+  sit(h: number, drive = false) { const f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), r = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h)); for (const [s, o] of [['L', 1], ['R', -1]] as const) { this.aim(`Bip01_${s}_Thigh`, `Bip01_${s}_Calf`, f.clone().addScaledVector(r, o * .12).setY(-.14)); this.aim(`Bip01_${s}_Calf`, `Bip01_${s}_Foot`, f.clone().multiplyScalar(.12).setY(-1)) } this.hold(h, drive ? .95 : .55); for (const p of this.patches) p.visible = false }
   /** turn the head towards a point of interest and lean into bends */
   look(dt: number, heading: number, yaw: number, pitch: number, lean: number) {
     const out = Math.abs(yaw) > 1.9; this.yaw = damp(this.yaw, out ? 0 : THREE.MathUtils.clamp(yaw, -1.05, 1.05), 6, dt); this.pitch = damp(this.pitch, out ? 0 : THREE.MathUtils.clamp(pitch, -.5, .45), 6, dt); this.lean = damp(this.lean, lean, 7, dt)

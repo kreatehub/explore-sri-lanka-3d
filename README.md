@@ -26,13 +26,21 @@ Christmas, Vesak, Poya or Everyday, each by day or night, in both the game and f
 - Ready pictures and a short film are in [`promo/`](promo). `scripts/promo.mjs` renders the footage from the game.
 - Carols are played by a small synthesiser from tunes in the public domain.
 
-## Lights of Colombo
+## Games
 
-The game inside the city. The power is out; run real Colombo streets with a lantern, light the way, call people into your parade, burn off the shadows and switch each of the nine landmarks back on.
+Each season has its own game, with its own rules by day and by night. All of them run on real streets.
 
-- Run with WASD, `Q` calls people, `E` flashes shadows away, `Space` jumps. On a phone: stick, Call, Flash, Jump.
-- Routes follow mapped streets and are made by `python pipeline/build_lantern.py colombo`. The power cut, people, lanterns and shadows are game fiction.
-- `node scripts/play-levels.mjs` has a bot play all nine levels through the real walls, with the dev server running.
+| Season | Game | What you do |
+| --- | --- | --- |
+| Christmas | Santa's Tuk-Tuk | Drive the presents and throw one to every glowing door before midnight. By day, throw them to people who wave. Six levels, each ending at a real church. |
+| Vesak | Vesak Dansala | Run a free food stall. Every guest served lights more of the pandal. Six real places. |
+| Poya | Full Moon Walk | Carry one flame to the temple and shield it from the wind. By day, carry water to the Bo tree. Six real temples. |
+| Everyday, day | Tuk-Tuk Taxi | Pick people up and take them to real landmarks in time. Six shifts. |
+| Everyday, night | Lights of Colombo | The power is out. Lead a lantern parade and switch nine landmarks back on. |
+
+- Streets, landmarks, churches and temples come from the map. The tuk-tuks, presents, stalls, trees at the finish, guests, passengers and fares are made for the games.
+- Levels are made by `python pipeline/build_games.py colombo`, then `node scripts/place-sites.mjs` finds open ground for the stalls and Bo trees. Lights of Colombo uses `python pipeline/build_lantern.py colombo`.
+- `node scripts/play-games.mjs santa 20.6` and `node scripts/play-levels.mjs` have a bot play the levels to the end, with the dev server running.
 
 ## Controls
 

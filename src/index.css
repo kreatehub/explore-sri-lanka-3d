@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@font-face { font-family: "Gemunu Sinhala"; font-weight: 600; src: url("@fontsource/gemunu-libre/files/gemunu-libre-sinhala-600-normal.woff2") format("woff2"); }
 @theme {
   --font-display: "Gemunu Libre", "Trebuchet MS", sans-serif;
   --font-sans: "Anek Latin Variable", "Segoe UI", system-ui, sans-serif;

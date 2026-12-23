@@ -1,14 +1,13 @@
 import * as THREE from 'three'
 import type { Game } from '../Game'
 import type { PersonId, Rig } from '../people/library'
-import type { Weather } from '../settings'
 import { shared } from '../world/materials'
+import { clock, type Level as Base, type PlayState as Shown } from '../games/Round'
 import { beamMaterial, Glows, lanternGeometry, poolMaterial, shadowMaterial } from './fx'
 
-export interface Level { id: string; title: string; name: string; need: number; lanterns: [number, number][]; people: [number, number][]; shadows: number; every: number; drain: number; weather: Weather; length: number; route: [number, number][]; x: number; z: number; y: number; h: number }
+export interface Level extends Base { lanterns: [number, number][]; people: [number, number][]; shadows: number; every: number; drain: number }
 export interface Goals { reach: boolean; lamps: boolean; crowd: boolean }
-export interface Mark { x: number; z: number; k: 'lamp' | 'lit' | 'folk' | 'shadow' | 'goal' }
-export interface PlayState { phase: 'run' | 'ending' | 'won' | 'lost'; flame: number; parade: number; need: number; folk: number; lit: number; lamps: number; dist: number; bearing: number; time: number; toast: string; toastN: number; flash: number; hurt: number; score: number; stars: number; goals: Goals; marks: Mark[] }
+export interface PlayState extends Omit<Shown, 'goals'> { goals: Shown['goals']; flame: number; parade: number; need: number; folk: number; lit: number; lamps: number; flash: number }
 
 interface Lamp { x: number; y: number; z: number; lit: number; on: boolean; placed: boolean }
 interface Folk { id: PersonId; x: number; y: number; z: number; head: number; speed: number; follow: boolean; rig: Rig | null; busy: boolean; acc: number; scared: number; far: number; hue: number; placed: boolean; hx: number; hy: number; hz: number }
@@ -19,6 +18,8 @@ export const CALL_R = 18, FLASH_R = 13, FLASH_COST = 10, LAMP_FUEL = 17, SAFE_R 
 
 /** Lights of Colombo. The rules live here; the world, the player and the people are the ones the explorer already uses. */
 export class LanternGame {
+  readonly id = 'lantern' as const; readonly drives = false; readonly pace = SPEED; act1() { this.call() } act2() { this.flash() }
+  get band() { return .35 + Math.min(1, this.parade / 8) }
   readonly root = new THREE.Group(); phase: PlayState['phase'] = 'run'; flame = 100; time = 0; kills = 0
   readonly lamps: Lamp[]; readonly folk: Folk[]; readonly shades: Shade[] = []
   private trail: { x: number; y: number; z: number }[] = []; private line: Folk[] = []; private bodies: THREE.InstancedMesh; private poles: THREE.InstancedMesh; private pools: THREE.InstancedMesh; private glow: Glows; private sparks = new Glows(SPARKS); private sp: { v: THREE.Vector3; p: THREE.Vector3; t: number; c: THREE.Color; s: number }[] = []
@@ -161,7 +162,7 @@ export class LanternGame {
   get goals(): Goals { return { reach: this.phase === 'ending' || this.phase === 'won', lamps: this.lamps.filter(l => l.on).length >= Math.ceil(this.lamps.length * .8), crowd: this.line.length >= Math.ceil(this.folk.length * .75) } }
   state(yaw: number): PlayState {
     const p = this.g.player, q = this.guide(p.x, p.z), g = this.goals, lit = this.lamps.filter(l => l.on).length, end = this.level.route.at(-1)!
-    return { phase: this.phase, flame: Math.max(0, this.flame), parade: this.line.length, need: this.level.need, folk: this.folk.length, lit, lamps: this.lamps.length, dist: q.left, bearing: ANG(yaw - Math.atan2(q.x - p.x, q.z - p.z)), time: this.time, toast: this.toastS, toastN: this.toastN, flash: this.flashV, hurt: this.hurt, goals: g, stars: g.reach ? 1 + +g.lamps + +g.crowd : 0,
+    return { phase: this.phase, flame: Math.max(0, this.flame), parade: this.line.length, need: this.level.need, folk: this.folk.length, lit, lamps: this.lamps.length, dist: q.left, bearing: ANG(yaw - Math.atan2(q.x - p.x, q.z - p.z)), time: this.time, toast: this.toastS, toastN: this.toastN, flash: this.flashV, hurt: this.hurt, goals: [['Reached the landmark', g.reach], ['Lit 8 in 10 lanterns', g.lamps], ['Gathered 3 in 4 people', g.crowd]], meter: { name: 'Flame', v: Math.max(0, this.flame), text: `${Math.max(0, Math.ceil(this.flame))}` }, have: this.line.length, what: 'in your parade', note: `${lit}/${this.lamps.length} lanterns lit, ${clock(this.time)}`, goal: this.level.name, stars: g.reach ? 1 + +g.lamps + +g.crowd : 0,
       score: Math.round(this.line.length * 200 + lit * 100 + this.kills * 50 + this.flame * 5 + Math.max(0, this.level.length / 3 - this.time) * 8),
       marks: [...this.lamps.map(l => ({ x: l.x, z: l.z, k: l.on ? 'lit' as const : 'lamp' as const })), ...this.folk.filter(f => !f.follow).map(f => ({ x: f.x, z: f.z, k: 'folk' as const })), ...this.shades.filter(s => !s.dying).map(s => ({ x: s.x, z: s.z, k: 'shadow' as const })), { x: end[0], z: end[1], k: 'goal' as const }] }
   }

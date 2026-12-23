@@ -15,7 +15,14 @@ import { toGeo } from './geo'
 import { Festive } from './season/Festive'
 import { resolve as seasonOf } from './season/season'
 import type { Landmark } from './world/format'
-import { LanternGame, SPEED, type Level, type PlayState } from './lantern/LanternGame'
+import { LanternGame, type Level as LanternLevel } from './lantern/LanternGame'
+import { gameFor, type GameId } from './games/info'
+import type { Level, PlayState, Round } from './games/Round'
+import { SantaGame, TaxiGame, type SantaLevel, type TaxiLevel } from './games/Rides'
+import { DansalaGame, type DansalaLevel } from './games/Dansala'
+import { TempleGame, type TempleLevel } from './games/Temple'
+import { isNight } from './season/season'
+export type AnyRound = LanternGame | Round
 
 export interface Hud { x: number; z: number; yaw: number; heading: number; lat: number; lon: number; street: string | null; near: Landmark | null; dist: number; first: boolean; fps: number; hour: number; streaming: boolean }
 export interface GameEvents { play?(s: PlayState): void; hud(h: Hud): void; action(a: 'interact' | 'camera' | 'menu' | 'map'): void; error(m: string): void }
@@ -23,7 +30,7 @@ const WX: Record<Weather, { cloud: number; fog: number; rain: number }> = { clea
 
 export class Game {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly cam = new THREE.PerspectiveCamera(62, 1, .2, 16000)
-  readonly sky = new Sky(); readonly world: World; readonly player: PlayerController; readonly rig: CameraRig; readonly input: Input; readonly avatar: Avatar; readonly crowd: Crowd; readonly lib: Library; readonly festive: Festive; lantern: LanternGame | null = null; /** 0 in a blackout, 1 with the lights on */ power = 1; readonly audio = new Ambience()
+  readonly sky = new Sky(); readonly world: World; readonly player: PlayerController; readonly rig: CameraRig; readonly input: Input; readonly avatar: Avatar; readonly crowd: Crowd; readonly lib: Library; readonly festive: Festive; round: AnyRound | null = null; /** 0 in a blackout, 1 with the lights on */ power = 1; readonly audio = new Ambience()
   private sun = new THREE.DirectionalLight('#fff', 3); private hemi = new THREE.HemisphereLight('#fff', '#888', 1); private q: Quality; private raf = 0; private last = 0; private acc = 0; private hudT = 0; private fps = 60; private slow = 0; private dpr = 1; private pmrem: THREE.PMREMGenerator; private env: THREE.WebGLRenderTarget | null = null; private envKey = ''
   private rain!: THREE.LineSegments; private wx = { ...WX.clear }; private hour: number; private grass: Grass | null = null; private missing = 1; private slowT = 0; paused = true; private lost = false
   constructor(private host: HTMLElement, public settings: Settings, private ev: GameEvents, base: string) {
@@ -33,7 +40,7 @@ export class Game {
     r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (this.lost) return; this.lost = true; this.ev.error('The graphics device was reset. Reload the page to continue.') })
     this.pmrem = new THREE.PMREMGenerator(r); this.world = new World(q, this.sky, base); this.scene.add(this.sky.mesh, this.world.root, this.sun, this.sun.target, this.hemi)
     if (q.shadow) { const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(q.shadow, q.shadow); s.bias = -.00007; s.normalBias = .07; const c = s.camera, e = q.shadow > 2048 ? 120 : 75; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 900 }
-    this.scene.fog = new THREE.FogExp2('#fff', .0002); this.player = new PlayerController(this.world); this.rig = new CameraRig(this.cam, this.world); this.input = new Input(r.domElement); this.input.onAction = a => { if (this.lantern && (a === 'call' || a === 'wave')) this.lantern.call(); else if (this.lantern && a === 'interact') this.lantern.flash(); else if (a === 'call') this.emote('wave'); else if (a === 'camera') this.toggleCamera(); else if (a === 'wave' || a === 'photo' || a === 'dance' || a === 'phone') this.emote(a); else this.ev.action(a) }
+    this.scene.fog = new THREE.FogExp2('#fff', .0002); this.player = new PlayerController(this.world); this.rig = new CameraRig(this.cam, this.world); this.input = new Input(r.domElement); this.input.onAction = a => { if (this.round && (a === 'call' || a === 'wave')) this.round.act1(); else if (this.round && a === 'interact') this.round.act2(); else if (this.round && a !== 'menu' && a !== 'map') return; else if (a === 'call') this.emote('wave'); else if (a === 'camera') this.toggleCamera(); else if (a === 'wave' || a === 'photo' || a === 'dance' || a === 'phone') this.emote(a); else this.ev.action(a) }
     this.lib = new Library(base); this.avatar = new Avatar(this.lib); this.crowd = new Crowd(this.lib, this.world, q.people); this.festive = new Festive(this, base, settings.quality); this.scene.add(this.avatar.root, this.crowd.root, this.festive.root); this.makeRain(); addEventListener('resize', this.resize); this.resize()
   }
   resize = () => { const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix() }
@@ -60,19 +67,25 @@ export class Game {
   travel(l: Landmark, progress?: (p: number, m: string) => void) { const f = Object.values(l.footprints)[0], r = f ? Math.hypot(f.obb[2], f.obb[3]) + (l.height_m ?? 8) * ((l.height_m ?? 0) > 20 ? .5 : .18) + 6 : 2; return this.goTo(l.x, l.z, f ? null : 0, progress, r, f && { y: l.y + (l.height_m ?? 10) * ((l.height_m ?? 0) > 60 ? .4 : .8), r: Math.min(r * .55, Math.hypot(f.obb[2], f.obb[3]) * 1.1), max: Math.max(r + 40, reach(l)) }).then(() => { if (l.height_m && l.height_m > 60) this.rig.pitch = .5 }) }
   emote(e: Emote) { if (this.player.grounded && this.player.speed < .3) { if (this.rig.first) this.toggleCamera(); this.avatar.emote(e) } }
   private plain: Settings | null = null
-  private night(s: Settings, l: Level): Settings { return { ...s, hour: 21.2, cycle: false, weather: l.weather, people: false } }
-  /** start a level of Lights of Colombo on its real streets */
+  /** a round keeps the season and hour it began with; other settings still apply */
+  private staged(s: Settings, l: Level, from: Settings): Settings { return { ...s, season: from.season, hour: l.game === 'lantern' ? 21.2 : from.hour, cycle: false, weather: l.weather, people: false } }
+  private make(l: Level): AnyRound {
+    const s = this.settings, rich = s.quality !== 'low', night = isNight(s.hour), id: GameId = l.game ?? gameFor(seasonOf(s.season), s.hour)
+    return id === 'santa' ? new SantaGame(this, l as SantaLevel, rich, night) : id === 'dansala' ? new DansalaGame(this, l as DansalaLevel, rich) : id === 'poya' ? new TempleGame(this, l as TempleLevel, rich, night) : id === 'taxi' ? new TaxiGame(this, l as TaxiLevel, rich) : new LanternGame(this, l as LanternLevel, { low: 11, medium: 16, high: 20 }[s.quality], rich)
+  }
+  /** start a level of the season's game on its real streets */
   async begin(l: Level, progress?: (p: number, m: string) => void) {
-    this.finish(); this.plain = this.settings; const [a, b] = l.route; await this.goTo(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]), progress); this.settings = this.night(this.plain, l); this.crowd.root.visible = false; if (this.rig.first) this.toggleCamera(); this.rig.pitch = -.27; this.rig.dist = 6
-    this.hour = this.settings.hour; this.wx = { ...WX[l.weather] }; this.power = 0; this.player.boost = SPEED; this.lantern = new LanternGame(this, l, this.settings.quality === 'low' ? 11 : this.settings.quality === 'medium' ? 16 : 20, this.settings.quality !== 'low'); this.scene.add(this.lantern.root); this.applyTime(true); this.ev.play?.(this.lantern.state(this.rig.yaw))
+    this.finish(); this.plain = this.settings; const site = (l as DansalaLevel).site, dark = l.game === 'lantern', drives = l.game === 'santa' || l.game === 'taxi'; let [a, b] = l.route; if (site) { const [x, z, y] = site; a = [x, z]; b = [x - Math.sin(y), z - Math.cos(y)] }
+    await this.goTo(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]), progress); this.settings = this.staged(this.plain, l, this.plain); this.season(); this.crowd.root.visible = false; if (this.rig.first) this.toggleCamera(); this.rig.pitch = site ? -.42 : drives ? this.cam.aspect < 1 ? -.36 : -.24 : dark ? -.27 : -.2; this.rig.dist = site ? 9 : drives ? this.cam.aspect < 1 ? 9.5 : 6.4 : dark ? 6 : 5; this.rig.snap()
+    this.hour = this.settings.hour; this.wx = { ...WX[l.weather] }; this.power = dark ? 0 : 1; this.round = this.make(l); this.scene.add(this.round.root); this.applyTime(true); this.ev.play?.(this.round.state(this.rig.yaw))
   }
   /** back to the ordinary, honest city */
-  finish() { if (!this.lantern) return; this.lantern.dispose(); this.lantern = null; this.power = 1; this.player.boost = 1; this.rig.dist = 4.4; if (this.plain) { this.settings = this.plain; this.plain = null } this.hour = this.settings.hour; this.crowd.root.visible = this.settings.people; this.audio.rhythm(0, 0); this.input.setEnabled(!this.paused); this.applyTime(true) }
+  finish() { if (!this.round) return; this.round.dispose(); this.round = null; this.power = 1; this.player.boost = 1; this.rig.dist = 4.4; if (this.plain) { this.settings = this.plain; this.plain = null } this.season(); this.hour = this.settings.hour; this.crowd.root.visible = this.settings.people; this.audio.rhythm(0, 0); this.input.setEnabled(!this.paused); this.applyTime(true) }
   toggleCamera() { this.rig.first = !this.rig.first; this.avatar.root.visible = !this.rig.first; this.rig.snap() }
   start() { if (this.raf) return; this.last = performance.now(); const f = (t: number) => { this.raf = requestAnimationFrame(f); this.frame(t) }; this.raf = requestAnimationFrame(f) }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0 }
   setPaused(p: boolean) { this.paused = p; this.input.setEnabled(!p); if (!p) { if (this.settings.sound) this.audio.start(); this.audio.volume(this.settings.sound ? this.settings.volume : 0); this.renderer.domElement.focus({ preventScroll: true }) } else this.audio.volume(this.settings.sound ? this.settings.volume * .25 : 0) }
-  apply(s: Settings) { const o = this.settings; if (this.lantern) { this.plain = s; s = this.night(s, this.lantern.level) } this.settings = s; if (s.season !== o.season) { this.season(); this.applyTime(true) } if (s.hour !== o.hour) { this.hour = s.hour; this.applyTime(true) } if (s.person !== o.person) void this.avatar.wear(s.person).catch(() => this.ev.error('That character did not load. Check your connection and try again.')); this.crowd.root.visible = s.people && !this.lantern; if (s.sound && !o.sound) this.audio.start(); this.audio.volume(s.sound ? s.volume : 0) }
+  apply(s: Settings) { const o = this.settings; if (this.round) { this.plain = s; s = this.staged(s, this.round.level, o) } this.settings = s; if (s.season !== o.season) { this.season(); this.applyTime(true) } if (s.hour !== o.hour) { this.hour = s.hour; this.applyTime(true) } if (s.person !== o.person) void this.avatar.wear(s.person).catch(() => this.ev.error('That character did not load. Check your connection and try again.')); this.crowd.root.visible = s.people && !this.round; if (s.sound && !o.sound) this.audio.start(); this.audio.volume(s.sound ? s.volume : 0) }
   private applyTime(env = false) {
     const L = this.sky.light, f = this.scene.fog as THREE.FogExp2; this.sky.set(this.hour, this.wx.cloud, this.wx.fog); f.color.copy(L.horizon); f.density = this.wx.fog; this.sun.color.copy(L.sunColor); this.sun.intensity = L.sunPower; this.hemi.color.copy(L.hemiSky); this.hemi.groundColor.copy(L.hemiGround); if (this.festive.season === 'poya') { this.sun.intensity *= 1 + .9 * L.night }  this.hemi.intensity = L.hemiPower * (.95 + 1.5 * L.night) * (.5 + .5 * this.power) * (this.festive.season === 'everyday' ? 1 : 1 + .4 * L.night * this.power); shared.uWet.value = this.wx.rain; this.world.setNight(L.night * this.power)
     this.rain.visible = this.wx.rain > .05; (this.rain.material as THREE.ShaderMaterial).uniforms.uCol.value.copy(L.horizon).lerp(new THREE.Color('#dfe8ee'), .4 * (1 - L.night)); this.scene.environmentIntensity = .42
@@ -82,15 +95,15 @@ export class Game {
     if (this.lost) return; const dt = Math.min(.1, (now - this.last) / 1000); this.last = now; if (dt <= 0) return; this.fps += (1 / dt - this.fps) * .05; shared.uTime.value += dt
     const s = this.settings, inp = this.input, pl = this.player; inp.poll()
     if (!this.paused) {
-      this.rig.look(inp.lookX, inp.lookY, s.sensitivity, s.invertY); if (inp.zoom) this.rig.zoom(inp.zoom); if (this.lantern) { inp.run = true; if (this.lantern.phase !== 'run') { inp.move.x = inp.move.y = 0; inp.takeJump() } } let jump = inp.takeJump(); this.acc = Math.min(.12, this.acc + dt); const H = 1 / 60
-      while (this.acc >= H) { pl.step(H, { x: -inp.move.x, y: inp.move.y, run: inp.run, jump }, this.rig.yaw); jump = false; this.acc -= H }
+      this.rig.look(inp.lookX, inp.lookY, s.sensitivity, s.invertY); if (inp.zoom) this.rig.zoom(inp.zoom); if (this.round) { pl.boost = this.round.pace; inp.run = true; if (this.round.id !== 'lantern' && inp.takeJump() && this.round.drives) this.round.act2(); if (this.round.phase !== 'run') { inp.move.x = inp.move.y = 0; inp.takeJump() } } let jump = inp.takeJump(); this.acc = Math.min(.12, this.acc + dt); const H = 1 / 60
+      while (this.acc >= H) { const rd = this.round as Round | null; if (rd?.steer) rd.steer(H, inp.move); else pl.step(H, { x: -inp.move.x, y: inp.move.y, run: inp.run, jump }, this.rig.yaw); jump = false; this.acc -= H }
     }
     inp.lookX = inp.lookY = inp.zoom = 0; const sp = this.paused ? 0 : pl.speed, d = Math.atan2(Math.sin(this.rig.yaw - pl.heading), Math.cos(this.rig.yaw - pl.heading))
-    this.avatar.root.position.set(pl.x, pl.y, pl.z); this.avatar.root.rotation.y = pl.heading; this.avatar.update({ speed: sp, grounded: pl.grounded, vy: pl.vy, dt, turn: d, pitch: this.rig.pitch, heading: pl.heading, ground: (x, z) => this.world.groundAt(x, z)?.y ?? null }); if (this.avatar.stepped) this.audio.step(pl.surface, sp > 3)
+    this.avatar.root.position.set(pl.x, pl.y, pl.z); this.avatar.root.rotation.y = pl.heading; this.avatar.update({ speed: this.round?.drives ? 0 : sp, grounded: pl.grounded, vy: pl.vy, dt, turn: d, pitch: this.rig.pitch, heading: pl.heading, ground: (x, z) => this.world.groundAt(x, z)?.y ?? null }); if (this.avatar.stepped && !this.round?.drives) this.audio.step(pl.surface, sp > 3)
     this.rig.update(pl, dt, sp, s.fov)
-    if (this.lantern) { if (!this.paused) { const was = this.power; this.lantern.update(dt); if (was !== this.power) this.applyTime() } this.lantern.camera(); this.audio.rhythm(this.paused || this.lantern.phase === 'lost' ? 0 : .35 + Math.min(1, this.lantern.parade / 8), dt) }
+    if (this.round) { if (!this.paused) { const was = this.power; this.round.update(dt); if (was !== this.power) this.applyTime() } this.round.camera(); this.audio.rhythm(this.paused || this.round.phase === 'lost' ? 0 : this.round.band, dt); if (this.paused && this.round.drives) this.audio.engine(null) }
     if (!this.paused && s.people) this.crowd.update(dt, pl.x, pl.z, pl.y, this.cam, this.avatar.emoting === 'wave')
-    if (!this.paused) { this.festive.update(dt); if (!this.lantern) this.audio.carol(dt, .75) }
+    if (!this.paused) { this.festive.update(dt); if (!this.round) this.audio.carol(dt, .75) }
     // time and weather ease towards their targets
     const w = WX[s.weather], e = 1 - Math.exp(-.7 * dt), ch = Math.abs(w.cloud - this.wx.cloud) + Math.abs(w.rain - this.wx.rain) > .004; if (ch) { this.wx.cloud += (w.cloud - this.wx.cloud) * e; this.wx.fog += (w.fog - this.wx.fog) * e; this.wx.rain += (w.rain - this.wx.rain) * e } if (s.cycle && !this.paused) this.hour = (this.hour + dt / 60) % 24; if (ch || s.cycle && !this.paused) this.applyTime()
     const L = this.sky.light, snap = 2; this.sun.target.position.set(Math.round(pl.x / snap) * snap, pl.y, Math.round(pl.z / snap) * snap); this.sun.position.copy(this.sun.target.position).addScaledVector(L.sun, 420); (this.rain.material as THREE.ShaderMaterial).uniforms.uC.value.copy(this.cam.position)
@@ -104,7 +117,7 @@ export class Game {
     this.renderer.render(this.scene, this.cam)
   }
   emit() {
-    if (this.lantern) this.ev.play?.(this.lantern.state(this.rig.yaw))
+    if (this.round) this.ev.play?.(this.round.state(this.rig.yaw))
     const pl = this.player, g = toGeo(this.world.manifest.origin, pl.x, pl.z); let near: Landmark | null = null, best = Infinity
     for (const l of this.world.manifest.landmarks) { const d = Math.hypot(l.x - pl.x, l.z - pl.z); if (d < reach(l) && d < best) { best = d; near = l } }
     this.ev.hud({ x: pl.x, z: pl.z, yaw: this.rig.yaw, heading: pl.heading, ...g, street: this.world.streetAt(pl.x, pl.z), near, dist: best, first: this.rig.first, fps: this.fps, hour: this.hour, streaming: this.missing > 0 })
@@ -118,7 +131,7 @@ export class Game {
   }
   /** the current view as a picture of any shape */
   still(w: number, h: number) { const c = this.cam, a = c.aspect, f = c.fov, old = this.renderer.getPixelRatio(); this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); c.aspect = w / h; if (w < h) c.fov = Math.min(82, f * 1.18); c.updateProjectionMatrix(); this.festive.update(0); this.renderer.render(this.scene, c); const o = document.createElement('canvas'); o.width = w; o.height = h; o.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0); c.aspect = a; c.fov = f; this.renderer.setPixelRatio(old); this.resize(); this.renderer.render(this.scene, c); return o }
-  dispose() { this.jumpId++; this.lantern?.dispose(); this.lantern = null; this.festive.dispose(); cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); this.input.dispose(); this.audio.dispose(); this.crowd.dispose(); this.avatar.dispose(); this.lib.dispose(); this.world.dispose(); this.env?.dispose(); this.pmrem.dispose(); this.lost = true; this.renderer.dispose(); this.renderer.domElement.remove(); this.renderer.forceContextLoss() }
+  dispose() { this.jumpId++; this.round?.dispose(); this.round = null; this.festive.dispose(); cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); this.input.dispose(); this.audio.dispose(); this.crowd.dispose(); this.avatar.dispose(); this.lib.dispose(); this.world.dispose(); this.env?.dispose(); this.pmrem.dispose(); this.lost = true; this.renderer.dispose(); this.renderer.domElement.remove(); this.renderer.forceContextLoss() }
 }
 /** how far away a landmark still counts as nearby: tall ones carry further */
 const reach = (l: Landmark) => l.radius + 25 + ((l.height_m ?? 0) > 60 ? l.height_m! * .6 : 0)

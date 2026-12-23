@@ -32,6 +32,16 @@ export class Ambience {
   boom() { this.tone(120, 32, 1.4, .7); this.hiss(300, .5, 1.3, .8, 0, 90); [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 1.6, .12, 'triangle', .1 + i * .11)) }
   pop(v = 1) { this.tone(150, 50, .5, .22 * v); this.hiss(1600, .6, .7, .3 * v, .03, 400) }
   templeBell(v: number) { [220, 440.5, 607, 880, 1190].forEach((f, i) => this.tone(f, f * .998, 5 - i * .7, .09 * v / (1 + i * .7))) }
+  gust() { this.hiss(260, .5, 3.4, 1.1, 0, 760) }
+  pour() { this.hiss(1400, 1.6, .8, .35, 0, 2600) }
+  horn() { this.tone(392, 392, .22, .16, 'square'); this.tone(494, 494, .22, .1, 'square') }
+  private motor: { o: OscillatorNode; p: OscillatorNode; g: GainNode } | null = null
+  /** a small two-stroke engine; null switches it off */
+  engine(v: number | null) {
+    const c = this.c; if (!c) return; if (v === null) { if (this.motor) { const m = this.motor; this.motor = null; m.g.gain.setTargetAtTime(0, c.currentTime, .1); m.o.stop(c.currentTime + .6); m.p.stop(c.currentTime + .6) } return }
+    if (!this.motor) { const o = c.createOscillator(), p = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; p.type = 'square'; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0; o.connect(f); p.connect(f); f.connect(g).connect(this.m); o.start(); p.start(); this.motor = { o, p, g } }
+    const t = c.currentTime, m = this.motor; m.o.frequency.setTargetAtTime(38 + v * 5.4, t, .12); m.p.frequency.setTargetAtTime(19 + v * 2.7, t, .12); m.g.gain.setTargetAtTime(.045 + Math.min(.05, v * .004), t, .15)
+  }
   carols = false; private song = 0; private noteI = 0; private noteT = 2
   /** music box carols, all long in the public domain */
   carol(dt: number, v = 1) {

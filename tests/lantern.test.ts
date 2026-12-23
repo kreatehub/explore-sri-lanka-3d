@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Level } from '../src/engine/lantern/LanternGame'
-import { nextLevel, unlocked } from '../src/ui/Lantern'
+import { nextLevel, unlocked } from '../src/ui/Rounds'
 const read = (f: string) => JSON.parse(readFileSync(`public/world/colombo/${f}`, 'utf8')), levels = read('lantern.json') as Level[], city = read('city.json')
 describe('Lights of Colombo levels', () => {
   it('has one level for every landmark', () => expect(levels.map(l => l.id).sort()).toEqual(city.landmarks.map((l: { id: string }) => l.id).sort()))
