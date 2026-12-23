@@ -17,5 +17,7 @@ export class Avatar {
     r.pose(dt, speed, { air: !grounded, vy, v0: this.v0, since: this.since }); this.stepped = r.stepped && grounded; const w = Math.atan2(Math.sin(heading - this.last), Math.cos(heading - this.last)) / dt; this.last = heading
     r.look(dt, heading, r.gesture ? 0 : turn, r.gesture ? 0 : pitch, THREE.MathUtils.clamp(-w * speed * .012, -.2, .2)); r.ground(dt, ground); r.contact(ground)
   }
+  /** where the right hand is, for things it carries */
+  hand(out: THREE.Vector3) { const b = this.rig?.bone.Bip01_R_Hand; if (!b) return false; b.getWorldPosition(out); return true }
   dispose() { this.want = null; this.rig?.dispose() }
 }

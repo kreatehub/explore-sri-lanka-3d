@@ -319,7 +319,14 @@ def prepare():
     G['decks'] = [dict(w=w, n=n, p=[[round(pos[i][0], 2), round(pos[i][1], 2), round(float(h[i] + gy[i]), 2), round(float(h[i]), 2), int(deck_piers(pos[i]))] for i in idx]) for idx, w, n in decks]
     G['names'] = [dict(n=r['name'], g=r['g'].simplify(1)) for r in car if r['name']]
     # barriers become thin solid walls
-    G['walls'] = [r['g'] for r in inf if r['class'] in ('wall', 'fence', 'barrier') and r['g'].geom_type == 'LineString']
+    # a wall opens at every mapped gate, and wherever a mapped street or footpath runs through it
+    gates = [r['g'].buffer(2) for r in inf if r['class'] in ('gate', 'lift_gate', 'entrance', 'bollard', 'swing_gate') and r['g'].geom_type == 'Point']; ways = [r for r in car + foot]; gt, wt = STRtree(gates or [Point(0, 0)]), STRtree([r['g'] for r in ways]); G['walls'] = []; cut = 0
+    for r in inf:
+        if r['class'] not in ('wall', 'fence', 'barrier') or r['g'].geom_type != 'LineString': continue
+        g = r['g']; holes = [gates[k] for k in gt.query(g, 'intersects')] if gates else []
+        for k in wt.query(g, 'crosses'): holes += [q.buffer(max(1.4, ways[k]['w'] / 2 + .3)) for q in shapely.get_parts(g.intersection(ways[k]['g'])) if q.geom_type == 'Point']
+        m = g.difference(shapely.unary_union(holes)) if holes else g; cut += len(holes); G['walls'] += [q for q in getattr(m, 'geoms', [m]) if q.geom_type == 'LineString' and q.length > .3]
+    print('wall openings', cut)
     # landmarks
     L = []
     for l in lm:

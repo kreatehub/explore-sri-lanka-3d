@@ -3,12 +3,12 @@ export const WALK = 1.5, RUN = 5.4, JUMP = 4.6, GRAVITY = 13, RADIUS = .34, HEIG
 export interface Intent { x: number; y: number; run: boolean; jump: boolean }
 /** Kinematic capsule. Depends only on WorldQuery, so any geographic renderer can sit underneath. */
 export class PlayerController {
-  x = 0; y = 0; z = 0; vx = 0; vy = 0; vz = 0; heading = 0; grounded = true; surface = 'walk'; bumped = false
+  x = 0; y = 0; z = 0; vx = 0; vy = 0; vz = 0; heading = 0; grounded = true; surface = 'walk'; bumped = false; boost = 1
   constructor(private w: WorldQuery) {}
   place(x: number, z: number, y?: number) { this.x = x; this.z = z; this.y = y ?? this.w.groundAt(x, z)?.y ?? this.y; this.vx = this.vy = this.vz = 0; this.grounded = true }
   get speed() { return Math.hypot(this.vx, this.vz) }
   step(dt: number, i: Intent, camYaw: number) {
-    const s = Math.sin(camYaw), c = Math.cos(camYaw), v = i.run ? RUN : WALK, tx = (c * i.x + s * i.y) * v, tz = (-s * i.x + c * i.y) * v * 1
+    const s = Math.sin(camYaw), c = Math.cos(camYaw), v = i.run ? RUN * this.boost : WALK, tx = (c * i.x + s * i.y) * v, tz = (-s * i.x + c * i.y) * v * 1
     const a = 1 - Math.exp(-(this.grounded ? 11 : 2.2) * dt); this.vx += (tx - this.vx) * a; this.vz += (tz - this.vz) * a
     if (i.jump && this.grounded) { this.vy = JUMP; this.grounded = false }
     // substep so running never tunnels through thin walls

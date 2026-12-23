@@ -17,6 +17,14 @@ No API key is needed. `.env.example` lists the optional ones.
 - [Adding a city](docs/adding-a-city.md)
 - [Deployment](docs/deployment.md): Vercel and Supabase
 
+## Lights of Colombo
+
+The game inside the city. The power is out; run real Colombo streets with a lantern, light the way, call people into your parade, burn off the shadows and switch each of the nine landmarks back on.
+
+- Run with WASD, `Q` calls people, `E` flashes shadows away, `Space` jumps. On a phone: stick, Call, Flash, Jump.
+- Routes follow mapped streets and are made by `python pipeline/build_lantern.py colombo`. The power cut, people, lanterns and shadows are game fiction.
+- `node scripts/play-levels.mjs` has a bot play all nine levels through the real walls, with the dev server running.
+
 ## Controls
 
 WASD walk, Shift run, Space jump, mouse look, wheel zoom, E landmark information, F first or third person, 1 wave, 2 photo, 3 phone, 4 dance, M map, Esc menu. Touch: left stick, drag to look, on-screen buttons.

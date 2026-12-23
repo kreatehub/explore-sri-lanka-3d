@@ -2,8 +2,8 @@ import { useState } from 'react'
 import type { City } from '../data/cities'
 import { About } from './About'
 import { BASE } from '../App'
-interface P { cities: City[]; active: City | null; leaving: boolean; globe: string; onChoose(c: City): void; onHome(): void }
-export function Landing({ cities, active, leaving, globe, onChoose, onHome }: P) {
+interface P { cities: City[]; active: City | null; leaving: boolean; globe: string; onChoose(c: City): void; onPlay(): void; onHome(): void }
+export function Landing({ cities, active, leaving, globe, onChoose, onPlay, onHome }: P) {
   const [about, setAbout] = useState(false), away = active && active.available_status === 'aerial'
   return <main className={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-700 ${leaving ? 'opacity-0' : ''}`}>
     <div className="absolute inset-0 -z-0" style={{ background: 'linear-gradient(180deg, rgb(4 35 43 / .62), transparent 34%, transparent 58%, rgb(4 35 43 / .8))' }} />
@@ -14,8 +14,10 @@ export function Landing({ cities, active, leaving, globe, onChoose, onHome }: P)
         <p className="mt-2 text-[15px] text-dune">{globe === 'failed' ? 'The fly-over needs WebGL, which is not available here.' : 'Drag to look around. Streets here are not built yet.'}</p>
         <button className="btn btn-soft pointer-events-auto mt-4 backdrop-blur-sm" onClick={onHome}>Back to the island</button>
       </div> : <div className="shade">
-        <h1 className="font-display text-[clamp(3rem,10.5vw,8.2rem)] leading-[.84] font-semibold uppercase">Explore<br />Sri Lanka</h1>
+        <h1 className="font-display text-[clamp(3rem,min(10.5vw,14vh),8.2rem)] leading-[.84] font-semibold uppercase">Explore<br />Sri Lanka</h1>
         <p className="mt-3 max-w-xs text-lg leading-snug sm:mt-5 sm:max-w-md sm:text-2xl">Discover the island. One street at a time.</p>
+        <button className="btn btn-main pointer-events-auto mt-4 !min-h-14 !px-7 !text-xl sm:mt-6" disabled={leaving} onClick={onPlay}>Play Lights of Colombo</button>
+        <p className="mt-2 max-w-xs text-[15px] leading-snug sm:max-w-md">The power is out. Lead a lantern parade and switch the city back on.</p>
       </div>}
     </header>
     <section className="relative pb-3" aria-label="Choose a city">

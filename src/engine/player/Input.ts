@@ -2,14 +2,14 @@
 export class Input {
   move = { x: 0, y: 0 }; stick = { x: 0, y: 0 }; lookX = 0; lookY = 0; zoom = 0; run = false; touchRun = false; enabled = false; locked = false
   private keys = new Set<string>(); private jumpQ = false; private drag: number | null = null; private off: (() => void)[] = []
-  onAction: (a: 'interact' | 'camera' | 'menu' | 'map' | 'wave' | 'photo' | 'dance' | 'phone') => void = () => {}
+  onAction: (a: 'interact' | 'camera' | 'menu' | 'map' | 'wave' | 'photo' | 'dance' | 'phone' | 'call') => void = () => {}
   constructor(private el: HTMLElement) {
     const on = <K extends keyof WindowEventMap>(t: EventTarget, k: K, f: (e: WindowEventMap[K]) => void, o?: AddEventListenerOptions) => { t.addEventListener(k, f as EventListener, o); this.off.push(() => t.removeEventListener(k, f as EventListener, o)) }
     on(window, 'keydown', e => {
       if ((e.target as HTMLElement)?.closest?.('input,select,textarea')) return
       if (e.code === 'Escape') { if (!this.locked) this.onAction('menu'); return }
       if (!this.enabled) return; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (e.repeat) return
-      this.keys.add(e.code); if (e.code === 'Space') this.jumpQ = true; if (e.code === 'KeyE') this.onAction('interact'); if (e.code === 'KeyF') this.onAction('camera'); if (e.code === 'KeyM') this.onAction('map'); const em = ({ Digit1: 'wave', Digit2: 'photo', Digit3: 'phone', Digit4: 'dance' } as const)[e.code as 'Digit1']; if (em) this.onAction(em)
+      this.keys.add(e.code); if (e.code === 'Space') this.jumpQ = true; if (e.code === 'KeyE') this.onAction('interact'); if (e.code === 'KeyF') this.onAction('camera'); if (e.code === 'KeyQ') this.onAction('call'); if (e.code === 'KeyM') this.onAction('map'); const em = ({ Digit1: 'wave', Digit2: 'photo', Digit3: 'phone', Digit4: 'dance' } as const)[e.code as 'Digit1']; if (em) this.onAction(em)
     })
     on(window, 'keyup', e => { this.keys.delete(e.code) }); on(window, 'blur', () => this.clear())
     on(el, 'pointerdown', e => { if (!this.enabled) return; if (e.pointerType === 'mouse' && !this.locked) { try { const r = el.requestPointerLock?.() as unknown as Promise<void> | undefined; r?.catch?.(() => {}) } catch { /* dragging still works */ } } if (this.drag === null) { this.drag = e.pointerId; try { el.setPointerCapture(e.pointerId) } catch { /* pointer already gone */ } } })

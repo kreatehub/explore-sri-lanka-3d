@@ -7,5 +7,8 @@ const set = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stri
 /** same shape as the user_progress table, kept on this device until accounts are added */
 export const loadProgress = () => get<Progress>('esl3d.progress', { last_city: null, last_location: null, saved_locations: [], visited: [] })
 export const saveProgress = (p: Progress) => set('esl3d.progress', p)
+export interface Trophies { stars: Record<string, number>; best: Record<string, number> }
+export const loadTrophies = () => get<Trophies>('esl3d.lantern', { stars: {}, best: {} })
+export const award = (t: Trophies, id: string, stars: number, score: number): Trophies => { const n = { stars: { ...t.stars, [id]: Math.max(stars, t.stars[id] ?? 0) }, best: { ...t.best, [id]: Math.max(score, t.best[id] ?? 0) } }; set('esl3d.lantern', n); return n }
 export const loadSettings = (): Settings => { const s = get<Settings>('esl3d.settings', DEFAULTS); return { ...s, person: s.person in PEOPLE ? s.person : DEFAULTS.person } }
 export const saveSettings = (s: Settings) => set('esl3d.settings', s)
