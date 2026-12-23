@@ -1,0 +1,14 @@
+{
+  "denim": { "model": "Wood_Male_01", "sex": "m", "label": "Denim shirt", "play": true },
+  "track": { "model": "Male_Adult_17", "sex": "m", "label": "Track jacket", "play": true },
+  "bluejacket": { "model": "Male_Adult_12", "sex": "m", "label": "Denim jacket", "play": true },
+  "kurta": { "model": "Male_Adult_15", "sex": "m", "label": "White kurta", "play": true },
+  "suit": { "model": "Business_Male_05", "sex": "m", "label": "Office suit", "play": true },
+  "office": { "model": "Business_Female_01", "sex": "f", "label": "Trouser suit", "play": true },
+  "knit": { "model": "Female_Adult_11", "sex": "f", "label": "Knit dress", "play": true },
+  "tunic": { "model": "Female_Adult_06", "sex": "f", "label": "Long tunic and scarf", "play": true },
+  "purple": { "model": "Female_Adult_03", "sex": "f", "label": "Purple top" },
+  "jacket": { "model": "Male_Adult_07", "sex": "m", "label": "Jacket and jeans" },
+  "tourist": { "model": "Male_Adult_01", "sex": "m", "label": "Visitor in shorts" },
+  "officer": { "model": "Police_Male_01", "sex": "m", "label": "Officer" }
+}

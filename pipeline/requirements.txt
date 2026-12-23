@@ -1,0 +1,12 @@
+pyarrow
+s3fs
+duckdb
+shapely
+numpy
+scipy
+pillow
+rasterio
+mapbox_earcut
+pyproj
+s2sphere
+requests
