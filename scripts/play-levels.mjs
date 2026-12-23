@@ -1,7 +1,7 @@
 // A bot plays every level of Lights of Colombo at real speed through the real collision. node scripts/play-levels.mjs [url] [first] [last]
 import { createRequire } from 'node:module'; const { chromium } = createRequire('/')('playwright'), [url = 'http://localhost:5199/', from = '1', to = '9'] = process.argv.slice(2)
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 320, height: 200 } }), errs = []; p.on('pageerror', e => errs.push(e.message)); let bad = 0
-await p.addInitScript(() => localStorage.setItem('esl3d.settings', JSON.stringify({ quality: 'low', sound: false }))); await p.goto(url); await p.getByRole('button', { name: 'Play Lights of Colombo' }).click(); await p.waitForFunction(() => window.__game?.round && !window.__game.paused, null, { timeout: 90000 })
+await p.addInitScript(() => localStorage.setItem('esl3d.settings', JSON.stringify({ quality: 'low', sound: false, season: 'everyday', hour: 20.6 }))); await p.goto(url); await p.getByRole('button', { name: 'Play Lights of Colombo' }).click(); await p.waitForFunction(() => window.__game?.round && !window.__game.paused, null, { timeout: 90000 })
 for (let i = +from - 1; i < +to; i++) {
   const r = await p.evaluate(async i => {
     const g = window.__game, ls = await (await fetch('world/colombo/lantern.json')).json(), l = ls[i]; g.stop(); await g.begin(l); const G = g.round, P = g.player, R = l.route, dt = 1 / 30; let k = 1, stuck = 0, side = 1, low = 100, lost = 0, was = 0, jam = 0, bx = 0, bz = 0, away = 0; G.nag = 1e9
