@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 
 /** Cesium loads its workers and lookup tables by URL at run time, so ship just those folders. */
 function cesiumStatic(): Plugin {
-  const src = resolve('node_modules/cesium/Build/Cesium'), skip = /Textures[\\/](NaturalEarthII|SkyBox|maki|moonSmall|LensFlare)|IAU2006|Images[\\/]|Widgets|ThirdParty[\\/](google|draco|basis|wasm)/
+  const src = resolve('node_modules/cesium/Build/Cesium'), skip = /Textures[\\/](NaturalEarthII|SkyBox|maki|moonSmall|LensFlare)|Images[\\/](?!ion-credit)|Widgets|ThirdParty[\\/](google|draco|basis|wasm)/
   return {
     name: 'cesium-static',
     configureServer(s) { s.middlewares.use('/cesium', (q, r, next) => { const f = join(src, decodeURIComponent((q.url ?? '').split('?')[0])); if (f.startsWith(src) && existsSync(f) && statSync(f).isFile()) { r.setHeader('Content-Type', f.endsWith('.js') ? 'text/javascript' : f.endsWith('.json') ? 'application/json' : 'application/octet-stream'); createReadStream(f).pipe(r) } else next() }) },
