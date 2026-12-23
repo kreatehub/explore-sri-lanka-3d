@@ -12,6 +12,8 @@ import { Input } from './player/Input'
 import { Ambience } from './audio'
 import { QUALITY, type Quality, type Settings, type Weather } from './settings'
 import { toGeo } from './geo'
+import { Festive } from './season/Festive'
+import { resolve as seasonOf } from './season/season'
 import type { Landmark } from './world/format'
 import { LanternGame, SPEED, type Level, type PlayState } from './lantern/LanternGame'
 
@@ -21,7 +23,7 @@ const WX: Record<Weather, { cloud: number; fog: number; rain: number }> = { clea
 
 export class Game {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly cam = new THREE.PerspectiveCamera(62, 1, .2, 16000)
-  readonly sky = new Sky(); readonly world: World; readonly player: PlayerController; readonly rig: CameraRig; readonly input: Input; readonly avatar: Avatar; readonly crowd: Crowd; readonly lib: Library; lantern: LanternGame | null = null; /** 0 in a blackout, 1 with the lights on */ power = 1; readonly audio = new Ambience()
+  readonly sky = new Sky(); readonly world: World; readonly player: PlayerController; readonly rig: CameraRig; readonly input: Input; readonly avatar: Avatar; readonly crowd: Crowd; readonly lib: Library; readonly festive: Festive; lantern: LanternGame | null = null; /** 0 in a blackout, 1 with the lights on */ power = 1; readonly audio = new Ambience()
   private sun = new THREE.DirectionalLight('#fff', 3); private hemi = new THREE.HemisphereLight('#fff', '#888', 1); private q: Quality; private raf = 0; private last = 0; private acc = 0; private hudT = 0; private fps = 60; private slow = 0; private dpr = 1; private pmrem: THREE.PMREMGenerator; private env: THREE.WebGLRenderTarget | null = null; private envKey = ''
   private rain!: THREE.LineSegments; private wx = { ...WX.clear }; private hour: number; private grass: Grass | null = null; private missing = 1; private slowT = 0; paused = true; private lost = false
   constructor(private host: HTMLElement, public settings: Settings, private ev: GameEvents, base: string) {
@@ -32,15 +34,16 @@ export class Game {
     this.pmrem = new THREE.PMREMGenerator(r); this.world = new World(q, this.sky, base); this.scene.add(this.sky.mesh, this.world.root, this.sun, this.sun.target, this.hemi)
     if (q.shadow) { const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(q.shadow, q.shadow); s.bias = -.00007; s.normalBias = .07; const c = s.camera, e = q.shadow > 2048 ? 120 : 75; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 900 }
     this.scene.fog = new THREE.FogExp2('#fff', .0002); this.player = new PlayerController(this.world); this.rig = new CameraRig(this.cam, this.world); this.input = new Input(r.domElement); this.input.onAction = a => { if (this.lantern && (a === 'call' || a === 'wave')) this.lantern.call(); else if (this.lantern && a === 'interact') this.lantern.flash(); else if (a === 'call') this.emote('wave'); else if (a === 'camera') this.toggleCamera(); else if (a === 'wave' || a === 'photo' || a === 'dance' || a === 'phone') this.emote(a); else this.ev.action(a) }
-    this.lib = new Library(base); this.avatar = new Avatar(this.lib); this.crowd = new Crowd(this.lib, this.world, q.people); this.scene.add(this.avatar.root, this.crowd.root); this.makeRain(); addEventListener('resize', this.resize); this.resize()
+    this.lib = new Library(base); this.avatar = new Avatar(this.lib); this.crowd = new Crowd(this.lib, this.world, q.people); this.festive = new Festive(this, base, settings.quality); this.scene.add(this.avatar.root, this.crowd.root, this.festive.root); this.makeRain(); addEventListener('resize', this.resize); this.resize()
   }
   resize = () => { const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix() }
   private makeRain() { const n = 2600, p = new Float32Array(n * 6), e = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const x = Math.random() * 40, y = Math.random() * 24, z = Math.random() * 40; p.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1 } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1))
     this.rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: shared.uTime, uC: { value: new THREE.Vector3() }, uCol: { value: new THREE.Color() } }, vertexShader: 'attribute float e; uniform float uTime; uniform vec3 uC; void main(){ vec3 b=vec3(40.,24.,40.); vec3 q=position-vec3(uTime*2.,uTime*17.,0.); q=mod(q-uC,b)-b*.5+uC; q+=e*vec3(.06,.62,0.); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }', fragmentShader: 'uniform vec3 uCol; void main(){ gl_FragColor=vec4(uCol,.33); }' })); this.rain.frustumCulled = false; this.rain.visible = false; this.scene.add(this.rain) }
   async load(city: string, spawn: { x: number; z: number; yaw: number; pitch?: number } | null, progress: (p: number, m: string) => void) {
     const body = this.avatar.wear(this.settings.person); await this.world.load(city, progress); await body; if (this.q.grass) { this.grass = new Grass(this.q.grass, this.world); this.scene.add(this.grass.mesh) }
-    if (spawn) await this.goTo(spawn.x, spawn.z, spawn.yaw, progress); if (spawn?.pitch) this.rig.pitch = spawn.pitch; this.applyTime(true)
+    if (spawn) await this.goTo(spawn.x, spawn.z, spawn.yaw, progress); if (spawn?.pitch) this.rig.pitch = spawn.pitch; this.season(); this.applyTime(true)
   }
+  private season() { const s = seasonOf(this.settings.season); this.festive.set(s); this.audio.carols = s === 'christmas'; this.sky.moon(s === 'everyday' ? 0 : 1) }
   /** stream the destination first, then move the player there */
   /** while set, tiles stream around the destination, not the player; two centres would evict each other's tiles */
   private bound: { x: number; z: number } | null = null
@@ -69,9 +72,9 @@ export class Game {
   start() { if (this.raf) return; this.last = performance.now(); const f = (t: number) => { this.raf = requestAnimationFrame(f); this.frame(t) }; this.raf = requestAnimationFrame(f) }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0 }
   setPaused(p: boolean) { this.paused = p; this.input.setEnabled(!p); if (!p) { if (this.settings.sound) this.audio.start(); this.audio.volume(this.settings.sound ? this.settings.volume : 0); this.renderer.domElement.focus({ preventScroll: true }) } else this.audio.volume(this.settings.sound ? this.settings.volume * .25 : 0) }
-  apply(s: Settings) { const o = this.settings; if (this.lantern) { this.plain = s; s = this.night(s, this.lantern.level) } this.settings = s; if (s.hour !== o.hour) { this.hour = s.hour; this.applyTime(true) } if (s.person !== o.person) void this.avatar.wear(s.person).catch(() => this.ev.error('That character did not load. Check your connection and try again.')); this.crowd.root.visible = s.people && !this.lantern; if (s.sound && !o.sound) this.audio.start(); this.audio.volume(s.sound ? s.volume : 0) }
+  apply(s: Settings) { const o = this.settings; if (this.lantern) { this.plain = s; s = this.night(s, this.lantern.level) } this.settings = s; if (s.season !== o.season) { this.season(); this.applyTime(true) } if (s.hour !== o.hour) { this.hour = s.hour; this.applyTime(true) } if (s.person !== o.person) void this.avatar.wear(s.person).catch(() => this.ev.error('That character did not load. Check your connection and try again.')); this.crowd.root.visible = s.people && !this.lantern; if (s.sound && !o.sound) this.audio.start(); this.audio.volume(s.sound ? s.volume : 0) }
   private applyTime(env = false) {
-    const L = this.sky.light, f = this.scene.fog as THREE.FogExp2; this.sky.set(this.hour, this.wx.cloud, this.wx.fog); f.color.copy(L.horizon); f.density = this.wx.fog; this.sun.color.copy(L.sunColor); this.sun.intensity = L.sunPower; this.hemi.color.copy(L.hemiSky); this.hemi.groundColor.copy(L.hemiGround); this.hemi.intensity = L.hemiPower * (.95 + 1.5 * L.night) * (.5 + .5 * this.power); shared.uWet.value = this.wx.rain; this.world.setNight(L.night * this.power)
+    const L = this.sky.light, f = this.scene.fog as THREE.FogExp2; this.sky.set(this.hour, this.wx.cloud, this.wx.fog); f.color.copy(L.horizon); f.density = this.wx.fog; this.sun.color.copy(L.sunColor); this.sun.intensity = L.sunPower; this.hemi.color.copy(L.hemiSky); this.hemi.groundColor.copy(L.hemiGround); if (this.festive.season === 'poya') { this.sun.intensity *= 1 + .9 * L.night }  this.hemi.intensity = L.hemiPower * (.95 + 1.5 * L.night) * (.5 + .5 * this.power) * (this.festive.season === 'everyday' ? 1 : 1 + .4 * L.night * this.power); shared.uWet.value = this.wx.rain; this.world.setNight(L.night * this.power)
     this.rain.visible = this.wx.rain > .05; (this.rain.material as THREE.ShaderMaterial).uniforms.uCol.value.copy(L.horizon).lerp(new THREE.Color('#dfe8ee'), .4 * (1 - L.night)); this.scene.environmentIntensity = .42
     const k = `${Math.round(this.hour * 5)}_${Math.round(this.wx.cloud * 6)}`; if (env || k !== this.envKey) { this.envKey = k; const s = new THREE.Scene(), m = this.sky.mesh.clone(); s.add(m); const e = this.pmrem.fromScene(s, 0, .1, 10); this.scene.environment = e.texture; this.env?.dispose(); this.env = e }
   }
@@ -87,6 +90,7 @@ export class Game {
     this.rig.update(pl, dt, sp, s.fov)
     if (this.lantern) { if (!this.paused) { const was = this.power; this.lantern.update(dt); if (was !== this.power) this.applyTime() } this.lantern.camera(); this.audio.rhythm(this.paused || this.lantern.phase === 'lost' ? 0 : .35 + Math.min(1, this.lantern.parade / 8), dt) }
     if (!this.paused && s.people) this.crowd.update(dt, pl.x, pl.z, pl.y, this.cam, this.avatar.emoting === 'wave')
+    if (!this.paused) { this.festive.update(dt); if (!this.lantern) this.audio.carol(dt, .75) }
     // time and weather ease towards their targets
     const w = WX[s.weather], e = 1 - Math.exp(-.7 * dt), ch = Math.abs(w.cloud - this.wx.cloud) + Math.abs(w.rain - this.wx.rain) > .004; if (ch) { this.wx.cloud += (w.cloud - this.wx.cloud) * e; this.wx.fog += (w.fog - this.wx.fog) * e; this.wx.rain += (w.rain - this.wx.rain) * e } if (s.cycle && !this.paused) this.hour = (this.hour + dt / 60) % 24; if (ch || s.cycle && !this.paused) this.applyTime()
     const L = this.sky.light, snap = 2; this.sun.target.position.set(Math.round(pl.x / snap) * snap, pl.y, Math.round(pl.z / snap) * snap); this.sun.position.copy(this.sun.target.position).addScaledVector(L.sun, 420); (this.rain.material as THREE.ShaderMaterial).uniforms.uC.value.copy(this.cam.position)
@@ -112,7 +116,9 @@ export class Game {
     let a = a0; for (let k = 0; k < 16; k++) { const q = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8, X = l.x + Math.cos(q) * R, Z = l.z + Math.sin(q) * R; if (this.world.castFrom(X, cy, Z, l.x, ty, l.z) > inner) { a = q; break } } c.position.set(l.x + Math.cos(a) * R, cy, l.z + Math.sin(a) * R); c.lookAt(l.x, ty, l.z)
     const old = this.renderer.getPixelRatio(), v = this.avatar.root.visible; this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); this.avatar.root.visible = false; const cv = this.crowd.root.visible; this.crowd.root.visible = false; this.renderer.render(this.scene, c); this.crowd.root.visible = cv; const u = this.renderer.domElement.toDataURL('image/jpeg', .86); this.avatar.root.visible = v; this.renderer.setPixelRatio(old); this.resize(); this.renderer.render(this.scene, this.cam); return u
   }
-  dispose() { this.jumpId++; this.lantern?.dispose(); this.lantern = null; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); this.input.dispose(); this.audio.dispose(); this.crowd.dispose(); this.avatar.dispose(); this.lib.dispose(); this.world.dispose(); this.env?.dispose(); this.pmrem.dispose(); this.lost = true; this.renderer.dispose(); this.renderer.domElement.remove(); this.renderer.forceContextLoss() }
+  /** the current view as a picture of any shape */
+  still(w: number, h: number) { const c = this.cam, a = c.aspect, f = c.fov, old = this.renderer.getPixelRatio(); this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); c.aspect = w / h; if (w < h) c.fov = Math.min(82, f * 1.18); c.updateProjectionMatrix(); this.festive.update(0); this.renderer.render(this.scene, c); const o = document.createElement('canvas'); o.width = w; o.height = h; o.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0); c.aspect = a; c.fov = f; this.renderer.setPixelRatio(old); this.resize(); this.renderer.render(this.scene, c); return o }
+  dispose() { this.jumpId++; this.lantern?.dispose(); this.lantern = null; this.festive.dispose(); cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); this.input.dispose(); this.audio.dispose(); this.crowd.dispose(); this.avatar.dispose(); this.lib.dispose(); this.world.dispose(); this.env?.dispose(); this.pmrem.dispose(); this.lost = true; this.renderer.dispose(); this.renderer.domElement.remove(); this.renderer.forceContextLoss() }
 }
 /** how far away a landmark still counts as nearby: tall ones carry further */
 const reach = (l: Landmark) => l.radius + 25 + ((l.height_m ?? 0) > 60 ? l.height_m! * .6 : 0)

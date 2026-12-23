@@ -1,3 +1,4 @@
+import { DAY, NIGHT, SEASONS, type SeasonId } from '../engine/season/season'
 import PEOPLE from '../../pipeline/people.json'
 import { DEFAULTS, type Settings } from '../engine/settings'
 export interface Spot { id: string; label: string; x: number; z: number; yaw: number }
@@ -10,5 +11,7 @@ export const saveProgress = (p: Progress) => set('esl3d.progress', p)
 export interface Trophies { stars: Record<string, number>; best: Record<string, number> }
 export const loadTrophies = () => get<Trophies>('esl3d.lantern', { stars: {}, best: {} })
 export const award = (t: Trophies, id: string, stars: number, score: number): Trophies => { const n = { stars: { ...t.stars, [id]: Math.max(stars, t.stars[id] ?? 0) }, best: { ...t.best, [id]: Math.max(score, t.best[id] ?? 0) } }; set('esl3d.lantern', n); return n }
-export const loadSettings = (): Settings => { const s = get<Settings>('esl3d.settings', DEFAULTS); return { ...s, person: s.person in PEOPLE ? s.person : DEFAULTS.person } }
-export const saveSettings = (s: Settings) => set('esl3d.settings', s)
+/** a shared link can choose the mood: ?season=christmas&time=night */
+const link = (): Partial<Settings> => { try { const q = new URLSearchParams(location.search), s = q.get('season'), t = q.get('time'); return { ...(SEASONS.some(k => k.id === s) ? { season: s as SeasonId, hour: NIGHT } : {}), ...(t === 'day' ? { hour: DAY } : t === 'night' ? { hour: NIGHT } : {}) } } catch { return {} } }
+export const loadSettings = (): Settings => { const s = { ...get<Settings>('esl3d.settings', DEFAULTS), ...link() }; return { ...s, person: s.person in PEOPLE ? s.person : DEFAULTS.person } }
+export const saveSettings = (s: Settings) => { set('esl3d.settings', s); try { if (location.search) history.replaceState(null, '', location.pathname + location.hash) } catch { /* sandboxed page */ } }

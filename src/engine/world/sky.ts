@@ -11,7 +11,7 @@ vec3 sky(vec3 d){vec3 c=skyBase(d);
   if(d.y>.015){vec2 p=d.xz/(d.y+.12)*1.15+vec2(uTime*.004,uTime*.002);float q=fbm(p),e=fbm(p+uSun.xz*.22);float a=smoothstep(.72-uCloud*.55,1.02-uCloud*.42,q+.25*fbm(p*3.1))*smoothstep(.015,.2,d.y);
     float lit=clamp(.62+(q-e)*2.6,0.,1.);vec3 cl=mix(uZen*.42+uHor*.32,uHor*.5+uGlow*.36+vec3(.36)*(1.-uNight),lit)*mix(1.,.62,uCloud*uCloud);c=mix(c,cl,a*.92);}
   return c;}`
-const uniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uCloud: { value: .3 }, uTime: shared.uTime, uNight: shared.uNight }
+const uniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uCloud: { value: .3 }, uTime: shared.uTime, uNight: shared.uNight, uMoon: { value: 0 } }
 export interface LightState { sun: THREE.Vector3; sunColor: THREE.Color; sunPower: number; hemiSky: THREE.Color; hemiGround: THREE.Color; hemiPower: number; horizon: THREE.Color; night: number; env: number }
 
 const K = (h: number, zen: string, hor: string, glow: string, sun: string, p: number, hemi: number, night: number) => ({ h, zen: new THREE.Color(zen), hor: new THREE.Color(hor), glow: new THREE.Color(glow), sun: new THREE.Color(sun), p, hemi, night })
@@ -25,8 +25,10 @@ export class Sky {
   constructor() {
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({ uniforms, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
       vertexShader: 'varying vec3 vD; void main(){vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww;}',
-      fragmentShader: SKY + `varying vec3 vD; void main(){vec3 d=normalize(vD);vec3 c=sky(d);float s=dot(d,uSun);c+=uGlow*smoothstep(.99955,.9998,s)*7.*(1.-uCloud*.8);
+      fragmentShader: SKY + `varying vec3 vD; uniform float uMoon; void main(){vec3 d=normalize(vD);vec3 c=sky(d);float s=dot(d,uSun);c+=uGlow*smoothstep(.99955,.9998,s)*7.*(1.-uCloud*.8);
         if(uNight>.3){vec3 q=floor(d*190.);float st=fract(sin(dot(q,vec3(12.9,78.2,37.7)))*43758.5);c+=step(.9975,st)*(uNight-.3)*max(0.,d.y)*(1.-uCloud)*.9;}
+        if(uMoon>.5&&uNight>.4){vec3 X=normalize(cross(vec3(0.,1.,0.),uSun)),Y=cross(uSun,X);vec2 m=vec2(dot(d,X),dot(d,Y))/.034;float r=length(m);float k=(uNight-.4)/.6*step(0.,s);c+=vec3(.5,.55,.68)*k*(.34*exp(-r*.42)+.12*exp(-r*.09));
+          float disc=1.-smoothstep(.96,1.02,r);float sea=smoothstep(.42,.68,fbm(m*1.35+3.7));float cr=smoothstep(.55,.8,ns(m*7.));vec3 mc=mix(vec3(1.55,1.5,1.34),vec3(.86,.87,.86),sea*.75)*(1.-.1*cr)*(.86+.14*sqrt(max(0.,1.-r*r)));c=mix(c,mc*1.35,disc*k);}
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -46,6 +48,8 @@ export class Sky {
       }` })
     this.water = mk('#0a4a5e', '#1f8c94', 1); this.lake = mk('#2c4a3c', '#5b7a56', .42)
   }
+  /** 1 shows a full moon at night */
+  moon(v: number) { uniforms.uMoon.value = v }
   /** hour 0-24, clouds 0-1 */
   set(hour: number, cloud: number, fogDensity: number) {
     let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].h <= hour) i++

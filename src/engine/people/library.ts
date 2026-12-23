@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { hatGeometry } from '../season/models'
 import people from '../../../pipeline/people.json'
 /** Rigged people and motion capture from Microsoft Rocketbox (MIT); the jump is from the CMU motion capture database. */
 export type PersonId = keyof typeof people
@@ -25,11 +26,15 @@ export class Library {
     let m = this.models.get(id); if (!m) this.models.set(id, m = this.get(id).then(g => { const s = g.scene as THREE.Group; s.traverse(o => { const k = o as THREE.SkinnedMesh; if (k.isMesh) { k.castShadow = k.receiveShadow = true; k.frustumCulled = false; const a = k.material as THREE.MeshStandardMaterial; a.envMapIntensity = .8; if (a.normalScale) a.normalScale.set(.9, .9); if (a.alphaTest) a.alphaToCoverage = true } }); if (this.dead) free(s); return s })); return m
   }
   motions(sex: 'm' | 'f') { let m = this.motion.get(sex); if (!m) this.motion.set(sex, m = this.get(`motions_${sex}`).then(g => ({ clips: new Map(g.animations.map(a => [a.name, a])), info: (g.scene.userData.info ?? {}) as Motions['info'] }))); return m }
-  async rig(id: PersonId) { const p = PEOPLE[id], [s, m] = await Promise.all([this.model(id), this.motions(p.sex)]); return new Rig(clone(s) as THREE.Group, m, p.sex) }
+  private worn = false; private rigs = new Set<Rig>()
+  /** Santa hats for everyone whose head is free */
+  hats(on: boolean) { this.worn = on; for (const r of this.rigs) r.hat(on) }
+  async rig(id: PersonId) { const p = PEOPLE[id], [s, m] = await Promise.all([this.model(id), this.motions(p.sex)]); const r = new Rig(clone(s) as THREE.Group, m, p.sex); this.rigs.add(r); r.gone = () => this.rigs.delete(r); if (!NOHAT.includes(id)) r.fits = true; r.hat(this.worn); return r }
   dispose() { this.dead = true; for (const m of this.models.values()) void m.then(free, () => {}) }
 }
 function free(s: THREE.Object3D) { s.traverse(o => { const k = o as THREE.SkinnedMesh; if (k.isMesh) { k.geometry.dispose(); const a = k.material as THREE.MeshStandardMaterial; a.map?.dispose(); a.normalMap?.dispose(); a.dispose(); k.skeleton?.dispose() } }) }
 
+const NOHAT: PersonId[] = ['tunic', 'officer']; let hatGeo: THREE.BufferGeometry | null = null, hatMat: THREE.MeshStandardMaterial | null = null
 const GAITS = ['stroll', 'walk', 'jog', 'run'], damp = THREE.MathUtils.damp, Q = new THREE.Quaternion(), P = new THREE.Quaternion(), D = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), T = new THREE.Vector3(), X = new THREE.Vector3()
 const Y = new THREE.Vector3(0, 1, 0)
 /** soft dark patch where a shoe meets the ground; shared by everyone */
@@ -50,6 +55,16 @@ export class Rig {
   constructor(readonly root: THREE.Group, private m: Motions, readonly sex: 'm' | 'f') {
     root.traverse(o => { this.bone[o.name] = o }); this.mixer = new THREE.AnimationMixer(root); this.jaw = this.bone.Bip01_MJaw; if (this.jaw) this.jawQ.copy(this.jaw.quaternion)
     for (const s of ['L', 'R']) { const b = this.bone[`Bip01_${s}EyeBlinkTop`], c = this.bone[`Bip01_${s}EyeBlinkBottom`]; if (b && c) this.lids.push({ b, open: b.position.clone(), shut: b.position.clone().lerp(c.position, .82) }) }
+  }
+  fits = false; gone = () => {}; private cap: THREE.Mesh | null = null
+  hat(on: boolean) {
+    if (!this.fits || !on && !this.cap) return; if (this.cap) { this.cap.visible = on; return }
+    // measure the head from the vertices it moves, so one hat fits every hairstyle
+    let top = -1e9; const pts: THREE.Vector3[] = [], head = this.bone.Bip01_Head; if (!head) return; const V = new THREE.Vector3(), I = new THREE.Matrix4()
+    this.root.traverse(o => { const k = o as THREE.SkinnedMesh; if (!k.isSkinnedMesh) return; const b = k.skeleton.bones.findIndex(q => q === head || q.name === 'Bip01_Head'), g = k.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ps = g.attributes.position; if (b < 0) return; for (let i = 0; i < ps.count; i += 2) if (si.getX(i) === b && sw.getX(i) > .6) { pts.push(V.fromBufferAttribute(ps, i).applyMatrix4(k.bindMatrix).clone()); I.copy(k.skeleton.boneInverses[b]) } }); if (pts.length < 20) return
+    for (const p of pts) top = Math.max(top, p.y); const lo = Math.min(...pts.map(p => p.y)), H = Math.min(.3, top - lo), ring = pts.filter(p => p.y > top - H * .42 && p.y < top - H * .24), x0 = Math.min(...ring.map(p => p.x)), x1 = Math.max(...ring.map(p => p.x)), z0 = Math.min(...ring.map(p => p.z)), z1 = Math.max(...ring.map(p => p.z)); if (!ring.length) return
+    hatGeo ??= hatGeometry(); hatMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide }); const m = this.cap = new THREE.Mesh(hatGeo, hatMat); m.castShadow = true
+    const W = Math.max(.085, (x1 - x0) / 2) * 1.0, D = Math.max(.09, Math.min(.118, (z1 - z0) / 2)), M = new THREE.Matrix4().compose(new THREE.Vector3((x0 + x1) / 2, top - H * .4, z1 - D * 1.02), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.1, .5, .04)), new THREE.Vector3(Math.min(.12, W * 1.06), .155, D * 1.04)); M.premultiply(I); m.matrixAutoUpdate = false; m.matrix.copy(M); head.add(m)
   }
   private patches = [contactPatch(), contactPatch()]
   /** darken the ground under each shoe, fading as it lifts */
@@ -110,5 +125,5 @@ export class Rig {
     D.setFromUnitVectors(C.sub(A).normalize(), goal.sub(A).normalize()); a.parent!.getWorldQuaternion(P); a.quaternion.premultiply(Q.copy(P).invert().multiply(D).multiply(P)); a.updateMatrixWorld(true); c.parent!.getWorldQuaternion(P); c.quaternion.copy(P.invert().multiply(keep)); c.updateMatrixWorld(true)
   }
   private spin(b: THREE.Object3D, axis: THREE.Vector3, a: number) { b.parent!.getWorldQuaternion(P); D.setFromAxisAngle(axis, a); b.quaternion.premultiply(Q.copy(P).invert().multiply(D).multiply(P)) }
-  dispose() { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.root); this.root.removeFromParent(); this.root.traverse(o => (o as THREE.SkinnedMesh).skeleton?.dispose()) }
+  dispose() { this.gone(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.root); this.root.removeFromParent(); this.root.traverse(o => (o as THREE.SkinnedMesh).skeleton?.dispose()) }
 }

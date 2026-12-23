@@ -1,3 +1,12 @@
+type Note = [midi: number, beats: number]
+const N = (s: string): Note[] => s.trim().split(/\s+/).map(q => { const [a, b] = q.split(':'), m = /^([A-G])(#|b)?(\d)$/.exec(a); return [m ? 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1] as 'C'] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) : 0, +b] })
+/** Jingle Bells (Pierpont, 1857), Silent Night (Gruber, 1818), Deck the Halls and We Wish You (traditional) */
+const JINGLE = N('E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2 E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 G4:1 G4:1 F4:1 D4:1 C4:4')
+const CAROLS = [{ beat: .36, notes: JINGLE }, { beat: .62, notes: N('G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:5') },
+  { beat: .34, notes: N('C5:1.5 Bb4:.5 A4:1 G4:1 F4:1 G4:1 A4:1 F4:1 G4:.5 A4:.5 Bb4:.5 G4:.5 A4:1.5 G4:.5 F4:1 E4:1 F4:2 C5:1.5 Bb4:.5 A4:1 G4:1 F4:1 G4:1 A4:1 F4:1 G4:.5 A4:.5 Bb4:.5 G4:.5 A4:1.5 G4:.5 F4:1 E4:1 F4:2') }, { beat: .36, notes: N('D4:1 G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:3') }]
+/** the chorus laid over the drum band: three drum steps to a beat, with the off-beats swung */
+const JSTEP = (() => { const m = new Map<number, number>(); let t = 0; for (const [p, d] of JINGLE) { m.set(Math.round(Math.floor(t) * 3 + (t % 1 ? 2 : 0)), 440 * 2 ** ((p - 57) / 12)); t += d } return { m, len: t * 3 } })()
+const jingle = (n: number) => { const f = JSTEP.m.get(n % JSTEP.len); return f ? { [n % 24]: f } : {} as Record<number, number> }
 /** Synthesised ambience: no recordings, so nothing to license. */
 export class Ambience {
   private c: AudioContext | null = null; private m!: GainNode; private g: Record<string, GainNode> = {}; private bird = 0; private noise!: AudioBuffer
@@ -21,13 +30,19 @@ export class Ambience {
   dread() { this.tone(92, 58, 1.1, .2, 'sawtooth'); this.tone(98, 61, 1.1, .14, 'sawtooth') }
   fail() { for (let i = 0; i < 4; i++) this.tone([440, 392, 330, 262][i], [430, 380, 320, 250][i], .5, .14, 'triangle', i * .22) }
   boom() { this.tone(120, 32, 1.4, .7); this.hiss(300, .5, 1.3, .8, 0, 90); [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 1.6, .12, 'triangle', .1 + i * .11)) }
-  pop() { this.tone(150, 50, .5, .22); this.hiss(1600, .6, .7, .3, .03, 400) }
+  pop(v = 1) { this.tone(150, 50, .5, .22 * v); this.hiss(1600, .6, .7, .3 * v, .03, 400) }
+  templeBell(v: number) { [220, 440.5, 607, 880, 1190].forEach((f, i) => this.tone(f, f * .998, 5 - i * .7, .09 * v / (1 + i * .7))) }
+  carols = false; private song = 0; private noteI = 0; private noteT = 2
+  /** music box carols, all long in the public domain */
+  carol(dt: number, v = 1) {
+    if (!this.c || !this.carols) return; this.noteT -= dt; while (this.noteT <= 0) { const s = CAROLS[this.song], n = s.notes[this.noteI]; if (!n) { this.song = (this.song + 1) % CAROLS.length; this.noteI = 0; this.noteT = 3.5; return } const [p, d] = n, f = 440 * 2 ** ((p - 69) / 12), at = Math.max(0, this.noteT); if (p) { this.tone(f * 2, f * 2, 1.5, .05 * v, 'sine', at); this.tone(f * 4, f * 4, .5, .016 * v, 'sine', at); if (this.noteI % 2 === 0) this.tone(f / 2, f / 2, 1.1, .022 * v, 'triangle', at) } this.noteT += d * s.beat; this.noteI++ }
+  }
   private beatT = 0; private beatN = 0
   /** a street drum band that fills out as the parade grows: 0 is silence, 1.35 is everyone */
   rhythm(level: number, dt: number) {
     if (!this.c || level <= 0) { this.beatT = 0; return } this.beatT -= dt; if (this.beatT > 0) return; const step = 60 / 128 / 3 * 1.02; this.beatT = Math.max(-step, this.beatT) + step; const n = this.beatN++ % 24, v = Math.min(1, level), low = (f: number, a: number) => this.tone(f, f * .5, .2, a * v), tak = (a: number) => { this.hiss(1900, 2.5, .06, a * v); this.tone(420, 260, .06, a * .3 * v, 'triangle') }
     if (n % 12 === 0) low(105, .42); if (n % 12 === 7) low(88, .3); if (n === 21) low(120, .28); if (level > .5 && [3, 5, 9, 11, 15, 17, 20, 22, 23].includes(n)) tak(.32); if (level > .8 && n % 6 === 3) this.hiss(6800, 1.4, .13, .2)
-    if (level > 1) { const m: Record<number, number> = { 0: 659, 3: 784, 5: 880, 6: 784, 9: 659, 12: 587, 15: 659, 17: 784, 18: 659, 21: 523 }, f = m[n]; if (f) { this.tone(f / 2, f / 2, .24, .05, 'sawtooth'); this.tone(f, f, .2, .025, 'square') } }
+    if (level > (this.carols ? .3 : 1)) { const m: Record<number, number> = this.carols ? jingle(this.beatN - 1) : { 0: 659, 3: 784, 5: 880, 6: 784, 9: 659, 12: 587, 15: 659, 17: 784, 18: 659, 21: 523 }, f = m[n]; if (f) { this.tone(f / 2, f / 2, .24, .05, 'sawtooth'); this.tone(f, f, .2, .025, 'square') } }
   }
   pause() { void this.c?.suspend() } dispose() { void this.c?.close(); this.c = null }
 }

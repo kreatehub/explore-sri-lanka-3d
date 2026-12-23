@@ -1,4 +1,6 @@
 import type { Level, PlayState } from '../engine/lantern/LanternGame'
+import type { Settings } from '../engine/settings'
+import { resolve, SEASONS } from '../engine/season/season'
 import type { Trophies } from '../services/progress'
 export const unlocked = (ls: Level[], t: Trophies, i: number) => i === 0 || !!t.stars[ls[i - 1].id]
 export const nextLevel = (ls: Level[], t: Trophies) => ls.find((l, i) => unlocked(ls, t, i) && !t.stars[l.id]) ?? ls[0]
@@ -35,10 +37,11 @@ export function Result({ s, level, best, next, onNext, onAgain, onLevels, onExpl
 }
 export const Pause = ({ onResume, onAgain, onLevels, onSettings, onExplore, onExit }: Record<'onResume' | 'onAgain' | 'onLevels' | 'onSettings' | 'onExplore' | 'onExit', () => void>) => <Panel label="Paused"><h2 className="font-display text-4xl font-semibold">Paused</h2><div className="mt-5 grid gap-2.5"><button autoFocus className="btn btn-main" onClick={onResume}>Keep playing</button><button className="btn btn-soft" onClick={onAgain}>Start this level again</button><button className="btn btn-soft" onClick={onLevels}>Levels</button><button className="btn btn-soft" onClick={onSettings}>Settings</button><button className="btn btn-soft" onClick={onExplore}>Explore freely</button><button className="btn btn-soft" onClick={onExit}>City selection</button></div></Panel>
 
-export function Levels({ levels, t, onPick, onClose }: { levels: Level[]; t: Trophies; onPick(l: Level): void; onClose(): void }) {
+export function Levels({ levels, t, s, onSettings, onPick, onClose }: { s: Settings; onSettings(s: Settings): void; levels: Level[]; t: Trophies; onPick(l: Level): void; onClose(): void }) {
   return <div className="scroll absolute inset-0 z-20 bg-deep/85 p-4 sm:p-8"><div role="dialog" aria-label="Lights of Colombo" className="rise mx-auto max-w-3xl">
     <h2 className="font-display text-5xl leading-none font-semibold sm:text-6xl">Lights of Colombo</h2><p className="mt-3 max-w-xl text-[17px] leading-snug">The power is out. Run the real streets with your lantern, light the way, gather a parade and switch each landmark back on.</p>
+    <div role="group" aria-label="Season" className="mt-4 flex flex-wrap gap-1.5">{SEASONS.map(q => <button key={q.id} className="pick" aria-pressed={resolve(s.season) === q.id} onClick={() => onSettings({ ...s, season: q.id })}>{q.name}</button>)}</div>
     <ol className="mt-5 grid gap-2.5 sm:grid-cols-2">{levels.map((l, i) => { const open = unlocked(levels, t, i); return <li key={l.id}><button disabled={!open} onClick={() => onPick(l)} aria-label={`Level ${i + 1}, ${l.name}${open ? '' : ', locked'}`} className={`flex min-h-16 w-full items-center gap-4 rounded-xl px-4 py-2.5 text-left ${open ? 'bg-sand/12 hover:bg-sand/22' : 'bg-sand/5 text-sand/45'}`}><span className="font-display text-4xl font-semibold tabular-nums">{i + 1}</span><span className="flex-1"><span className="block text-[17px] leading-tight font-semibold">{l.name}</span><span className="block text-[14px] opacity-80">{open ? `${l.length} m, bring ${l.need} people` : `Light ${levels[i - 1].name} first`}</span></span>{open && <Stars n={t.stars[l.id] ?? 0} />}</button></li> })}</ol>
     <button className="btn btn-soft mt-5" onClick={onClose}>Explore freely instead</button>
-    <p className="mt-4 text-[14px] text-sand/75">Streets, buildings and landmarks come from the real map. The power cut, people, lanterns and shadows are part of the game.</p></div></div>
+    <p className="mt-4 text-[14px] text-sand/75">Streets, buildings and landmarks come from the real map. The power cut, decorations, people, lanterns and shadows are part of the game.</p></div></div>
 }

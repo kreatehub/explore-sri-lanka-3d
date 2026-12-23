@@ -17,6 +17,15 @@ No API key is needed. `.env.example` lists the optional ones.
 - [Adding a city](docs/adding-a-city.md)
 - [Deployment](docs/deployment.md): Vercel and Supabase
 
+## Seasons
+
+Christmas, Vesak, Poya or Everyday, each by day or night, in both the game and free walking. December opens in Christmas and the week around 20 May 2027 in Vesak; anyone can switch. The decorations are ours and are not a survey of real ones; Everyday shows the mapped city with nothing added.
+
+- Share a mood by link: `?season=christmas&time=night`, `?season=vesak`, `?season=poya`.
+- Season, then Make a postcard, turns the view into a picture to save or share.
+- Ready pictures and a short film are in [`promo/`](promo). `scripts/promo.mjs` renders the footage from the game.
+- Carols are played by a small synthesiser from tunes in the public domain.
+
 ## Lights of Colombo
 
 The game inside the city. The power is out; run real Colombo streets with a lantern, light the way, call people into your parade, burn off the shadows and switch each of the nine landmarks back on.
