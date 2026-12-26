@@ -28,7 +28,7 @@ export class LanternGame {
     const L = level; this.lamps = L.lanterns.map(([x, z]) => ({ x, z, y: 0, lit: 0, on: false, placed: false }))
     this.folk = L.people.map(([x, z], i) => ({ id: CAST[(i + L.need) % CAST.length], x, z, y: 0, head: Math.random() * 6, speed: 0, follow: false, rig: null, busy: false, acc: 0, scared: 0, far: 1e9, hue: i % HUES.length, placed: false, hx: x, hy: -50, hz: z }))
     for (let i = 1; i < L.route.length; i++) this.len.push(this.len[i - 1] + Math.hypot(L.route[i][0] - L.route[i - 1][0], L.route[i][1] - L.route[i - 1][1]))
-    const n = this.lamps.length + this.folk.length + 1, sky = 70, geo = lanternGeometry(); this.bodies = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }), n + sky); for (let i = 0; i < n + sky; i++) this.bodies.setColorAt(i, this.C.set('#000'))
+    const n = this.lamps.length + this.folk.length + 1, sky = 70, geo = lanternGeometry(); this.bodies = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2, 1.8), vertexColors: true, fog: false, toneMapped: false }), n + sky); for (let i = 0; i < n + sky; i++) this.bodies.setColorAt(i, this.C.set('#000'))
     this.poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(.035, .05, 2.75, 7).translate(0, 1.375, 0), new THREE.MeshStandardMaterial({ color: '#8d7448', roughness: .8 }), this.lamps.length)
     this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), poolMaterial(), n); for (let i = 0; i < n; i++) this.pools.setColorAt(i, this.C.set('#000')); this.pools.renderOrder = 2
     this.glow = new Glows(n + sky); for (const m of [this.bodies, this.poles, this.pools]) m.frustumCulled = false

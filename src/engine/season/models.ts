@@ -11,7 +11,7 @@ export class Bulbs {
     this.g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); this.g.setAttribute('aC', new THREE.BufferAttribute(this.c, 3)); this.g.setAttribute('aA', new THREE.BufferAttribute(this.a, 3))
     this.mesh = new THREE.Points(this.g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: 'attribute vec3 aC; attribute vec3 aA; uniform float uTime,uNight,uH; varying vec3 vC; varying float vK,vR; void main(){ float t=aA.y*6.283; float tw=.72+.28*sin(uTime*(1.3+aA.y)+t*7.); vK=aA.z*tw; vC=aC; vec4 m=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*m; float s=aA.x*(1.+6.*uNight*aA.z); vR=1.+6.*uNight*aA.z; gl_PointSize=clamp(s*uH/max(.1,-m.z),uNight*aA.z>.2?2.2:0.,uH*.35); }',
-      fragmentShader: 'uniform float uNight; varying vec3 vC; varying float vK,vR; void main(){ float d=length(gl_PointCoord-.5)*2.; float core=1.-smoothstep(.75,1.,d*vR*.8); float h=max(0.,1.-d); vec3 c=mix(vC*.62,mix(vC,vec3(1.),.55)*1.15,vK*uNight); vec3 o=c*core+vC*(h*h*h*.55+pow(h,9.)*.5)*vK*uNight; if(max(core,h*vK*uNight)<.01) discard; gl_FragColor=vec4(o,core); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4
+      fragmentShader: 'uniform float uNight; varying vec3 vC; varying float vK,vR; void main(){ float d=length(gl_PointCoord-.5)*2.; float core=1.-smoothstep(.75,1.,d*vR*.8); float h=max(0.,1.-d); vec3 c=mix(vC*.62,mix(vC,vec3(1.),.22)*3.4,vK*uNight); vec3 o=c*core+vC*(h*h*h*.55+pow(h,9.)*.5)*vK*uNight; if(max(core,h*vK*uNight)<.01) discard; gl_FragColor=vec4(o,core); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4
   }
   clear() { this.n = 0 }
   add(x: number, y: number, z: number, c: THREE.Color, size = .09, on = 1) { if (this.n >= this.max) return; const i = this.n++ * 3; this.p[i] = x; this.p[i + 1] = y; this.p[i + 2] = z; this.c[i] = c.r; this.c[i + 1] = c.g; this.c[i + 2] = c.b; this.a[i] = size; this.a[i + 1] = (i * .618034) % 1; this.a[i + 2] = on }
@@ -59,7 +59,7 @@ export function pandal() {
       void main(){ vec2 p=v-vec2(0.,1.4); vec3 base=mix(vec3(.2,.05,.13),vec3(.09,.05,.2),clamp(p.y/12.,0.,1.)); vec4 q=rose(p-vec2(0.,5.6),3.3,1.); vec3 paint=vec3(0.); float m=0.; if(q.a>0.||length(p-vec2(0.,5.6))<3.3){ m=q.a; paint=q.rgb; base=mix(base,vec3(.36,.1,.12),.6); }
         for(int i=0;i<4;i++){ vec2 c=vec2(i<2?-3.9:3.9,(i==0||i==2)?2.1:7.2); float R=1.35; if(length(p-c)<R){ vec4 s=rose(p-c,R,i<2?-1.:1.); m=s.a; paint=s.rgb; base=mix(base,vec3(.1,.12,.36),.7); } }
         vec2 g=vec2(p.x,p.y); float ed=min(5.5-abs(p.x),min(p.y,20.)); float t=.27; vec2 gi=floor(g/t); if(ed<.8||(p.y>9.4)){ float b=smoothstep(.1,.06,length(fract(g/t)-.5)*t); float k=gi.x+gi.y; m=b; paint=pal(k*.25-uTime*2.5)*(.4+.6*step(.5,fract(k*.125-uTime*.8))); base=vec3(.3,.13,.05); }
-        vec3 day=mix(base*1.5,paint*.75+.1,m); vec3 nite=base*.16+paint*m*1.35*uOn; vec3 c=mix(day,nite,uNight); gl_FragColor=vec4(c,1.);
+        vec3 day=mix(base*1.5,paint*.75+.1,m); vec3 nite=base*.16+paint*m*3.6*uOn*uOn; vec3 c=mix(day,nite,uNight); gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }` })
   return { face: g, frame: k.geo(), mat }

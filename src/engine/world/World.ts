@@ -122,6 +122,7 @@ export class World implements WorldQuery {
     const t: Tile = { i, j, ox, oz, data: d, group: g, col, trees: [], sign: null, near: false }
     if (d.ground.idx.length) { const q = new THREE.Mesh(arrayGeometry(d.ground), a.ground); q.receiveShadow = true; g.add(q) }
     if (d.skirt.idx.length) { const q = new THREE.Mesh(arrayGeometry(d.skirt), a.ground); q.receiveShadow = true; g.add(q); (q.material as THREE.Material).side = THREE.DoubleSide }
+    if (d.wear.idx.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(d.wear.pos, 3)); q.setAttribute('aAt', new THREE.BufferAttribute(d.wear.at, 3)); q.setIndex(new THREE.BufferAttribute(d.wear.idx, 1)); const h = new THREE.Mesh(q, a.wear); h.renderOrder = -1; g.add(h) }
     if (d.quads.idx.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(d.quads.pos, 3)); q.setAttribute('color', new THREE.BufferAttribute(d.quads.col, 3)); q.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(d.quads.pos.length).map((_, n) => n % 3 === 1 ? 1 : 0), 3)); q.setIndex(new THREE.BufferAttribute(d.quads.idx, 1)); const h = new THREE.Mesh(q, a.quads); h.receiveShadow = true; g.add(h) }
     if (d.buildings.idx.length) { const b = facadeMesh(d.buildings, a); b.castShadow = b.receiveShadow = true; g.add(b) }
     const up = (x: number, y: number, z: number, ang: number, s = 1) => M.compose(P.set(x, y, z), Q.setFromAxisAngle(UPY, -ang), S.set(s, s, s))

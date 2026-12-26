@@ -41,9 +41,17 @@ export async function buildTile(res: Response, ox: number, oz: number) {
     for (let v = 0; v < 4; v++) { for (let a = 0; a < 3; a++) { qp[q * 12 + v * 3 + a] = Q[q * 13 + v * 3 + a] + (a === 1 ? QY[c] : 0); qc[q * 12 + v * 3 + a] = QC[c][a] } }
     qi.set([q * 4, q * 4 + 2, q * 4 + 1, q * 4, q * 4 + 3, q * 4 + 2], q * 6)
   }
+  // worn asphalt: strips that follow each mapped street, as wide as the mapped road is
+  const cw = 500 / 20, roadY = (x: number, z: number) => { const cx = Math.floor(x / cw), cz = Math.floor(z / cw); if (cx < 0 || cz < 0 || cx > 19 || cz > 19) return null; const c = cz * 20 + cx; for (let k = cellStart[c]; k < cellStart[c + 1]; k++) { const t = cellTris[k]; if (triClass[t]) continue; const [a, b, d] = [idx[t * 3] * 3, idx[t * 3 + 1] * 3, idx[t * 3 + 2] * 3], x0 = pos[a], z0 = pos[a + 2], x1 = pos[b] - x0, z1 = pos[b + 2] - z0, x2 = pos[d] - x0, z2 = pos[d + 2] - z0, D = x1 * z2 - x2 * z1; if (Math.abs(D) < 1e-9) continue; const u = ((x - x0) * z2 - x2 * (z - z0)) / D, v = (x1 * (z - z0) - (x - x0) * z1) / D; if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0002) return pos[a + 1] + u * (pos[b + 1] - pos[a + 1]) + v * (pos[d + 1] - pos[a + 1]) } return null }
+  const wp: number[] = [], wa: number[] = [], wi: number[] = []; let seed = 0
+  for (const [, q] of meta.streets) {
+    seed += 17.3; let s = 0, prev = -1; for (let i = 0; i + 3 < q.length; i += 2) { const dx = q[i + 2] - q[i], dz = q[i + 3] - q[i + 1], L = Math.hypot(dx, dz); if (L < .5) continue; const n = Math.max(1, Math.ceil(L / 6)), ux = dx / L, uz = dz / L
+      for (let k = i ? 1 : 0; k <= n; k++) { const x = q[i] + dx * k / n, z = q[i + 1] + dz * k / n, y = roadY(x, z); if (y === null) { prev = -1; continue } const w = [0, 0]; for (const e of [0, 1]) { const g = e ? 1 : -1; for (let d = .5; d < 11; d += .5) { if (roadY(x - uz * g * d, z + ux * g * d) === null) break; w[e] = d } } if (w[0] + w[1] < 2 || w[0] > 10 || w[1] > 10) { prev = -1; continue }
+        const v = wp.length / 3; for (const e of [0, 1]) { const g = e ? 1 : -1, d = w[e]; wp.push(x - uz * g * d, y + .012, z + ux * g * d); wa.push(g * d, s + L * k / n + seed, (w[0] + w[1]) / 2) } if (prev >= 0) wi.push(prev, prev + 1, v, prev + 1, v + 1, v); prev = v } s += L }
+  }
   const copy = (k: string) => new Float32Array(A[k] as Float32Array)
   return {
-    meta, ground: { pos, uv, nor, lay, tint, idx }, triClass, cellStart, cellTris, buildings: S.data(), skirt: K.data(), quads: { pos: qp, col: qc, idx: qi }, rings: new Int32Array(A.rings as Int32Array),
+    meta, ground: { pos, uv, nor, lay, tint, idx }, triClass, cellStart, cellTris, buildings: S.data(), skirt: K.data(), quads: { pos: qp, col: qc, idx: qi }, wear: { pos: new Float32Array(wp), at: new Float32Array(wa), idx: new Uint32Array(wi) }, rings: new Int32Array(A.rings as Int32Array),
     trees: copy('trees'), signals: copy('signals'),
   }
 }
